@@ -1,5 +1,5 @@
--- G2 starter schema for L09-L10.
--- Review and adapt data types/business constraints before applying to a real database.
+-- MySQL 8+ schema for BURTGEL-2026.
+-- Apply to a new/empty database. Review migration needs before applying to an existing database.
 
 CREATE TABLE products (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -9,7 +9,7 @@ CREATE TABLE products (
 
 CREATE TABLE warehouses (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  name VARCHAR(255) NOT NULL
+  name VARCHAR(255) NOT NULL UNIQUE
 );
 
 CREATE TABLE balances (
@@ -20,12 +20,13 @@ CREATE TABLE balances (
   CONSTRAINT fk_balances_warehouse
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
   CONSTRAINT fk_balances_product
-    FOREIGN KEY (product_id) REFERENCES products(id)
+    FOREIGN KEY (product_id) REFERENCES products(id),
+  CONSTRAINT chk_balances_nonnegative CHECK (quantity >= 0)
 );
 
 CREATE TABLE documents (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  document_type VARCHAR(32) NOT NULL,
+  document_type ENUM('receipt', 'issue') NOT NULL,
   status ENUM('draft', 'posted', 'cancelled') NOT NULL DEFAULT 'draft',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -34,13 +35,16 @@ CREATE TABLE document_lines (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   document_id BIGINT NOT NULL,
   product_id BIGINT NOT NULL,
+  warehouse_id BIGINT NOT NULL,
   quantity DECIMAL(14, 3) NOT NULL,
   unit_price DECIMAL(14, 2) NULL,
   CONSTRAINT fk_lines_document
     FOREIGN KEY (document_id) REFERENCES documents(id),
   CONSTRAINT fk_lines_product
-    FOREIGN KEY (product_id) REFERENCES products(id)
-  -- Add UNIQUE(document_id, product_id) only if duplicate product lines are forbidden.
+    FOREIGN KEY (product_id) REFERENCES products(id),
+  CONSTRAINT fk_lines_warehouse
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+  CONSTRAINT chk_document_line_quantity CHECK (quantity > 0)
 );
 
 CREATE TABLE stock_movements (
@@ -55,8 +59,13 @@ CREATE TABLE stock_movements (
   CONSTRAINT fk_movements_product
     FOREIGN KEY (product_id) REFERENCES products(id),
   CONSTRAINT fk_movements_warehouse
-    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+  CONSTRAINT chk_movement_nonzero CHECK (quantity_delta <> 0)
 );
 
--- TODO: Define document type semantics, stock sign convention, non-negative stock policy,
--- transaction/idempotency rules, and whether document_lines may contain duplicate products.
+-- Business rules:
+-- 1. Draft documents do not change balances.
+-- 2. Posting a document updates balances and inserts stock_movements in one transaction.
+-- 3. Receipt quantity_delta is positive; issue quantity_delta is negative.
+-- 4. A posted document cannot be posted again.
+-- 5. balances uses (warehouse_id, product_id) as a composite primary key.
