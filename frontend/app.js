@@ -1,4 +1,5 @@
 import { requestJson } from "./api.js";
+import { getVisibleProducts } from "./inventory.js";
 
 const API_URL = "http://127.0.0.1:8000";
 
@@ -19,19 +20,6 @@ function showMessage(element, message, type = "") {
   element.className = type ? `message ${type}` : "message";
 }
 
-function getVisibleProducts(items, searchText, sortValue) {
-  const term = searchText.trim().toLocaleLowerCase();
-  const filtered = items.filter((item) =>
-    item.name.toLocaleLowerCase().includes(term) ||
-    item.sku.toLocaleLowerCase().includes(term)
-  );
-
-  const [field, direction] = sortValue.split("-");
-  return [...filtered].sort((a, b) => {
-    const comparison = String(a[field]).localeCompare(String(b[field]), "mn");
-    return direction === "desc" ? -comparison : comparison;
-  });
-}
 
 function renderProducts() {
   const visible = getVisibleProducts(products, searchInput.value, sortSelect.value);
