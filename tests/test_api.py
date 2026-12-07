@@ -35,6 +35,8 @@ def test_posted_receipt_and_issue_prevent_negative_balance():
         })
         assert receipt.status_code == 201
         document_id = receipt.json()["id"]
+        # Draft баримт үлдэгдэлд хараахан нөлөөлөхгүй.
+        assert client.get("/balances").json() == []
         assert client.post(f"/documents/{document_id}/post").status_code == 200
         assert client.post(f"/documents/{document_id}/post").status_code == 409
 
@@ -44,6 +46,12 @@ def test_posted_receipt_and_issue_prevent_negative_balance():
         }).json()
         assert client.post(f"/documents/{issue['id']}/post").status_code == 409
         assert client.get("/balances").json()[0]["quantity"] == "10.000"
+
+        negative = client.post("/documents", json={
+            "document_type": "issue",
+            "lines": [{"product_id": product["id"], "warehouse_id": warehouse["id"], "quantity": "-1"}],
+        })
+        assert negative.status_code == 422
 
         valid_issue = client.post("/documents", json={
             "document_type": "issue",
