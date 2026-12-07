@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BURTGEL-2026 | Агуулахын бүртгэл</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <p class="eyebrow">BURTGEL-2026</p>
+      <h1>Агуулахын барааны бүртгэл</h1>
+      <p>Бараа нэмэх, хайх, эрэмбэлэх, үлдэгдэл харах.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="add-title">
+      <h2 id="add-title">Шинэ бараа бүртгэх</h2>
+      <form id="product-form">
+        <div class="fields">
+          <label for="sku">Барааны код (SKU)
+            <input id="sku" name="sku" required maxlength="64" autocomplete="off">
+          </label>
+          <label for="name">Барааны нэр
+            <input id="name" name="name" required maxlength="255" autocomplete="off">
+          </label>
+        </div>
+        <button type="submit">Бараа нэмэх</button>
+        <p id="form-message" class="message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="list-title">
+      <div class="section-heading">
+        <h2 id="list-title">Барааны жагсаалт</h2>
+        <button id="refresh-button" class="secondary" type="button">Шинэчлэх</button>
+      </div>
+      <div class="toolbar">
+        <label for="search">Хайх
+          <input id="search" type="search" placeholder="Нэр эсвэл SKU..." autocomplete="off">
+        </label>
+        <label for="sort">Эрэмбэлэх
+          <select id="sort">
+            <option value="name-asc">Нэр (А–Я)</option>
+            <option value="name-desc">Нэр (Я–А)</option>
+            <option value="sku-asc">SKU (өсөх)</option>
+            <option value="sku-desc">SKU (буурах)</option>
+          </select>
+        </label>
+      </div>
+      <p id="list-status" class="message" role="status" aria-live="polite">Ачаалж байна...</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>SKU</th><th>Барааны нэр</th></tr></thead>
+          <tbody id="products-body"></tbody>
+        </table>
+      </div>
+    </section>
+    <footer>Сургалтын зориулалттай хувилбар · API: <code>http://127.0.0.1:8000</code></footer>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>
