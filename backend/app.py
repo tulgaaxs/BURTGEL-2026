@@ -233,7 +233,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
                 balances = {}
                 for (warehouse_id, product_id), total_delta in totals.items():
-                    balance = db.get(Balance, (warehouse_id, product_id))
+                    balance = db.scalar(
+                        select(Balance).where(
+                            Balance.warehouse_id == warehouse_id,
+                            Balance.product_id == product_id,
+                        ).with_for_update()
+                    )
                     current = Decimal(balance.quantity) if balance else Decimal("0")
                     if current + total_delta < 0:
                         raise HTTPException(status_code=409, detail="Үлдэгдэл хүрэлцэхгүй")
