@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Агуулахын барааны бүртгэл</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <p class="eyebrow">WAREHOUSE MANAGEMENT</p>
+      <h1>Барааны бүртгэл</h1>
+      <p>Бараа нэмэх, хайх, нэрээр эрэмбэлэх.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="add-title">
+      <h2 id="add-title">Шинэ бараа бүртгэх</h2>
+      <form id="product-form">
+        <div class="form-grid">
+          <div>
+            <label for="sku">SKU код</label>
+            <input id="sku" name="sku" required maxlength="64" autocomplete="off"
+                   aria-describedby="form-message" placeholder="Жишээ: SKU-001">
+          </div>
+          <div>
+            <label for="name">Барааны нэр</label>
+            <input id="name" name="name" required maxlength="255" autocomplete="off"
+                   aria-describedby="form-message" placeholder="Жишээ: Гар">
+          </div>
+        </div>
+        <button type="submit">Бараа нэмэх</button>
+        <p id="form-message" class="message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="list-title">
+      <div class="toolbar">
+        <h2 id="list-title">Барааны жагсаалт</h2>
+        <div>
+          <label for="search">Хайх</label>
+          <input id="search" type="search" placeholder="SKU эсвэл нэрээр хайх">
+        </div>
+        <div>
+          <label for="sort">Эрэмбэлэх</label>
+          <select id="sort">
+            <option value="name-asc">Нэр (А–Я)</option>
+            <option value="name-desc">Нэр (Я–А)</option>
+          </select>
+        </div>
+      </div>
+      <p id="list-status" class="message" role="status" aria-live="polite">Ачаалж байна…</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>SKU</th><th>Барааны нэр</th></tr></thead>
+          <tbody id="products-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
