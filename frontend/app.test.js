@@ -19,8 +19,14 @@ test("sort returns a new array and keeps source data unchanged", () => {
   const original = sample.map((item) => item.name);
   const ascending = getVisibleProducts(sample, "", "name-asc");
   const descending = getVisibleProducts(sample, "", "name-desc");
-  assert.equal(ascending.length, 5);
-  assert.equal(descending.length, 5);
+  assert.deepEqual(
+    ascending.map((item) => item.name),
+    [...original].sort((a, b) => a.localeCompare(b, "mn"))
+  );
+  assert.deepEqual(
+    descending.map((item) => item.name),
+    [...original].sort((a, b) => b.localeCompare(a, "mn"))
+  );
   assert.deepEqual(sample.map((item) => item.name), original);
   assert.notEqual(ascending, sample);
 });
