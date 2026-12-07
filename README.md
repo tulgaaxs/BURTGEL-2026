@@ -84,7 +84,7 @@ curl -X POST http://127.0.0.1:8000/products \
 
 ```bash
 pytest -q
-node --test frontend/app.test.js
+node --test frontend/app.test.js frontend/api.test.js
 ```
 
 Тестийг өөрийн компьютер дээр ажиллуулсны дараа бодит гаралт, огноо, commit SHA-г `docs/G2-evidence-index.md` болон холбогдох лабораторийн нотолгоонд тэмдэглэ. Ажиллуулаагүй тестийг PASS гэж тэмдэглэж болохгүй.
