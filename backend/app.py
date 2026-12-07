@@ -4,19 +4,13 @@ import os
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (
-    create_engine, String, Integer, ForeignKey, Numeric, Enum, select,
-    UniqueConstraint
+    Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint, create_engine, select
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.exc import IntegrityError
-
-
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./warehouse.db")
-engine_options = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, connect_args=engine_options, pool_pre_ping=True)
-SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 
 class Base(DeclarativeBase):
@@ -38,10 +32,8 @@ class Warehouse(Base):
 
 class Balance(Base):
     __tablename__ = "balances"
-    __table_args__ = (UniqueConstraint("warehouse_id", "product_id", name="uq_balance_warehouse_product"),)
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), index=True)
-    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), primary_key=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
 
 
@@ -49,8 +41,12 @@ class Document(Base):
     __tablename__ = "documents"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_type: Mapped[str] = mapped_column(Enum("receipt", "issue", name="document_type"))
-    status: Mapped[str] = mapped_column(Enum("draft", "posted", "cancelled", name="document_status"), default="draft")
-    lines: Mapped[list["DocumentLine"]] = relationship(back_populates="document", cascade="all, delete-orphan")
+    status: Mapped[str] = mapped_column(
+        Enum("draft", "posted", "cancelled", name="document_status"), default="draft"
+    )
+    lines: Mapped[list["DocumentLine"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
 
 
 class DocumentLine(Base):
@@ -106,16 +102,23 @@ class DocumentCreate(BaseModel):
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
-    app_engine = engine
-    if database_url:
-        options = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
-        app_engine = create_engine(database_url, connect_args=options, pool_pre_ping=True)
-    app_sessions = sessionmaker(bind=app_engine, expire_on_commit=False)
+    url = database_url or os.getenv("DATABASE_URL", "sqlite:///./warehouse.db")
+    options = {}
+    pool_options = {}
+    if url in {"sqlite://", "sqlite:///:memory:"}:
+        options = {"check_same_thread": False}
+        pool_options = {"poolclass": StaticPool}
+    elif url.startswith("sqlite"):
+        options = {"check_same_thread": False}
+
+    db_engine = create_engine(url, connect_args=options, pool_pre_ping=True, **pool_options)
+    sessions = sessionmaker(bind=db_engine, expire_on_commit=False)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        Base.metadata.create_all(bind=app_engine)
+        Base.metadata.create_all(bind=db_engine)
         yield
+        db_engine.dispose()
 
     app = FastAPI(title="BURTGEL-2026 API", version="1.0.0", lifespan=lifespan)
     app.add_middleware(
@@ -136,16 +139,18 @@ def create_app(database_url: str | None = None) -> FastAPI:
         sort_by: str = Query(default="name", pattern="^(name|sku)$"),
         order: str = Query(default="asc", pattern="^(asc|desc)$"),
     ):
-        with app_sessions() as db:
+        with sessions() as db:
             column = Product.name if sort_by == "name" else Product.sku
-            statement = select(Product).where(
-                Product.name.contains(q) | Product.sku.contains(q)
-            ).order_by(column.desc() if order == "desc" else column.asc())
+            statement = (
+                select(Product)
+                .where(Product.name.contains(q) | Product.sku.contains(q))
+                .order_by(column.desc() if order == "desc" else column.asc())
+            )
             return db.scalars(statement).all()
 
     @app.get("/products/{product_id}", response_model=ProductRead)
     def get_product(product_id: int):
-        with app_sessions() as db:
+        with sessions() as db:
             product = db.get(Product, product_id)
             if product is None:
                 raise HTTPException(status_code=404, detail="Бараа олдсонгүй")
@@ -156,7 +161,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         sku, name = payload.sku.strip(), payload.name.strip()
         if not sku or not name:
             raise HTTPException(status_code=422, detail="SKU болон барааны нэр хоосон байж болохгүй")
-        with app_sessions() as db:
+        with sessions() as db:
             product = Product(sku=sku, name=name)
             db.add(product)
             try:
@@ -169,7 +174,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.get("/warehouses", response_model=list[WarehouseRead])
     def list_warehouses():
-        with app_sessions() as db:
+        with sessions() as db:
             return db.scalars(select(Warehouse).order_by(Warehouse.name)).all()
 
     @app.post("/warehouses", response_model=WarehouseRead, status_code=201)
@@ -177,7 +182,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         name = payload.name.strip()
         if not name:
             raise HTTPException(status_code=422, detail="Агуулахын нэр хоосон байж болохгүй")
-        with app_sessions() as db:
+        with sessions() as db:
             warehouse = Warehouse(name=name)
             db.add(warehouse)
             try:
@@ -190,7 +195,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.post("/documents", status_code=201)
     def create_document(payload: DocumentCreate):
-        with app_sessions() as db:
+        with sessions() as db:
             for line in payload.lines:
                 if db.get(Product, line.product_id) is None:
                     raise HTTPException(status_code=404, detail=f"Бараа олдсонгүй: {line.product_id}")
@@ -205,7 +210,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.post("/documents/{document_id}/post")
     def post_document(document_id: int):
-        with app_sessions() as db:
+        with sessions() as db:
             try:
                 document = db.scalar(
                     select(Document).where(Document.id == document_id).with_for_update()
@@ -217,36 +222,42 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 if not document.lines:
                     raise HTTPException(status_code=422, detail="Баримт мөргүй байна")
 
-                deltas = []
+                totals: dict[tuple[int, int], Decimal] = {}
+                line_deltas = []
                 for line in document.lines:
                     amount = Decimal(line.quantity)
                     delta = amount if document.document_type == "receipt" else -amount
-                    balance = db.scalar(
-                        select(Balance).where(
-                            Balance.product_id == line.product_id,
-                            Balance.warehouse_id == line.warehouse_id,
-                        ).with_for_update()
-                    )
-                    current = Decimal(balance.quantity) if balance else Decimal("0")
-                    if current + delta < 0:
-                        raise HTTPException(status_code=409, detail="Үлдэгдэл хүрэлцэхгүй")
-                    deltas.append((line, delta, balance, current))
+                    key = (line.warehouse_id, line.product_id)
+                    totals[key] = totals.get(key, Decimal("0")) + delta
+                    line_deltas.append((line, delta))
 
-                for line, delta, balance, current in deltas:
+                balances = {}
+                for (warehouse_id, product_id), total_delta in totals.items():
+                    balance = db.get(Balance, (warehouse_id, product_id))
+                    current = Decimal(balance.quantity) if balance else Decimal("0")
+                    if current + total_delta < 0:
+                        raise HTTPException(status_code=409, detail="Үлдэгдэл хүрэлцэхгүй")
+                    balances[(warehouse_id, product_id)] = (balance, current + total_delta)
+
+                for (warehouse_id, product_id), (balance, new_quantity) in balances.items():
                     if balance is None:
                         balance = Balance(
-                            product_id=line.product_id,
-                            warehouse_id=line.warehouse_id,
-                            quantity=Decimal("0"),
+                            warehouse_id=warehouse_id,
+                            product_id=product_id,
+                            quantity=new_quantity,
                         )
                         db.add(balance)
-                    balance.quantity = current + delta
+                    else:
+                        balance.quantity = new_quantity
+
+                for line, delta in line_deltas:
                     db.add(StockMovement(
                         document_id=document.id,
                         product_id=line.product_id,
                         warehouse_id=line.warehouse_id,
                         quantity_delta=delta,
                     ))
+
                 document.status = "posted"
                 db.commit()
                 return {"id": document.id, "status": document.status}
@@ -259,7 +270,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.get("/balances")
     def list_balances():
-        with app_sessions() as db:
+        with sessions() as db:
             rows = db.execute(
                 select(Balance, Product.name, Product.sku, Warehouse.name)
                 .join(Product, Balance.product_id == Product.id)
