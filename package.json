@@ -1,0 +1,8 @@
+{
+  "name": "burtgel-2026",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test frontend/app.test.js frontend/api.test.js"
+  }
+}
