@@ -8,7 +8,9 @@ const functionSource = source.slice(
   source.indexOf("function getVisibleProducts"),
   source.indexOf("\nfunction renderProducts")
 );
-const getVisibleProducts = vm.runInNewContext(`(${functionSource}; getVisibleProducts)`);
+const getVisibleProducts = vm.runInNewContext(
+  `${functionSource}\ngetVisibleProducts`
+);
 
 const sample = [
   { id: 1, sku: "B02", name: "Будаа" },
