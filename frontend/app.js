@@ -1,3 +1,5 @@
+import { requestJson } from "./api.js";
+
 const API_URL = "http://127.0.0.1:8000";
 
 const form = document.querySelector("#product-form");
@@ -15,21 +17,6 @@ let products = [];
 function showMessage(element, message, type = "") {
   element.textContent = message;
   element.className = type ? `message ${type}` : "message";
-}
-
-async function requestJson(url, options = {}) {
-  let response;
-  try {
-    response = await fetch(url, options);
-  } catch {
-    throw new Error("Сервертэй холбогдож чадсангүй. API ажиллаж байгаа эсэхийг шалгана уу.");
-  }
-
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(body.detail || `HTTP алдаа: ${response.status}`);
-  }
-  return body;
 }
 
 function getVisibleProducts(items, searchText, sortValue) {
