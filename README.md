@@ -83,7 +83,7 @@ curl -X POST http://127.0.0.1:8000/products \
 ## Тест ажиллуулах
 
 ```bash
-pytest -q
+python -m pytest -q
 node --test frontend/app.test.js frontend/api.test.js
 ```
 
