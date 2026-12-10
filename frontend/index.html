@@ -11,7 +11,7 @@
     <header>
       <p class="eyebrow">BURTGEL-2026</p>
       <h1>Агуулахын барааны бүртгэл</h1>
-      <p>Бараа нэмэх, хайх, эрэмбэлэх, үлдэгдэл харах.</p>
+      <p>Бараа нэмэх, хайх, эрэмбэлэх, агуулах тус бүрийн үлдэгдэл харах.</p>
     </header>
 
     <section class="panel" aria-labelledby="add-title">
@@ -53,6 +53,20 @@
         <table>
           <thead><tr><th>ID</th><th>SKU</th><th>Барааны нэр</th></tr></thead>
           <tbody id="products-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="balances-title">
+      <div class="section-heading">
+        <h2 id="balances-title">Агуулахын үлдэгдэл</h2>
+        <button id="refresh-balances-button" class="secondary" type="button">Үлдэгдэл шинэчлэх</button>
+      </div>
+      <p id="balances-status" class="message" role="status" aria-live="polite">Ачаалж байна...</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Агуулах</th><th>Бараа</th><th>SKU</th><th>Үлдэгдэл</th></tr></thead>
+          <tbody id="balances-body"></tbody>
         </table>
       </div>
     </section>

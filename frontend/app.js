@@ -12,6 +12,9 @@ const sortSelect = document.querySelector("#sort");
 const productsBody = document.querySelector("#products-body");
 const listStatus = document.querySelector("#list-status");
 const refreshButton = document.querySelector("#refresh-button");
+const balancesBody = document.querySelector("#balances-body");
+const balancesStatus = document.querySelector("#balances-status");
+const refreshBalancesButton = document.querySelector("#refresh-balances-button");
 
 let products = [];
 
@@ -19,7 +22,6 @@ function showMessage(element, message, type = "") {
   element.textContent = message;
   element.className = type ? `message ${type}` : "message";
 }
-
 
 function renderProducts() {
   const visible = getVisibleProducts(products, searchInput.value, sortSelect.value);
@@ -47,6 +49,7 @@ function renderProducts() {
 
 async function loadProducts() {
   showMessage(listStatus, "Барааны мэдээлэл ачаалж байна...");
+  refreshButton.disabled = true;
   try {
     products = await requestJson(`${API_URL}/products`);
     renderProducts();
@@ -54,6 +57,39 @@ async function loadProducts() {
     products = [];
     productsBody.replaceChildren();
     showMessage(listStatus, error.message, "error");
+  } finally {
+    refreshButton.disabled = false;
+  }
+}
+
+async function loadBalances() {
+  showMessage(balancesStatus, "Үлдэгдлийн мэдээлэл ачаалж байна...");
+  refreshBalancesButton.disabled = true;
+  try {
+    const balances = await requestJson(`${API_URL}/balances`);
+    balancesBody.replaceChildren();
+    if (balances.length === 0) {
+      showMessage(balancesStatus, "Одоогоор баталгаажсан үлдэгдэл алга.");
+      return;
+    }
+    const rows = balances.map((balance) => {
+      const row = document.createElement("tr");
+      for (const value of [
+        balance.warehouse_name, balance.product_name, balance.sku, balance.quantity,
+      ]) {
+        const cell = document.createElement("td");
+        cell.textContent = String(value);
+        row.append(cell);
+      }
+      return row;
+    });
+    balancesBody.append(...rows);
+    showMessage(balancesStatus, `Нийт ${balances.length} үлдэгдлийн мөр.`);
+  } catch (error) {
+    balancesBody.replaceChildren();
+    showMessage(balancesStatus, error.message, "error");
+  } finally {
+    refreshBalancesButton.disabled = false;
   }
 }
 
@@ -90,5 +126,7 @@ form.addEventListener("submit", async (event) => {
 searchInput.addEventListener("input", renderProducts);
 sortSelect.addEventListener("change", renderProducts);
 refreshButton.addEventListener("click", loadProducts);
+refreshBalancesButton.addEventListener("click", loadBalances);
 
 loadProducts();
+loadBalances();

@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from datetime import datetime
 from decimal import Decimal
 import os
 
@@ -6,7 +7,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (
-    Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint, create_engine, select
+    CheckConstraint, DateTime, Enum, ForeignKey, Integer, Numeric, String,
+    UniqueConstraint, create_engine, func, select,
 )
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
@@ -32,9 +34,10 @@ class Warehouse(Base):
 
 class Balance(Base):
     __tablename__ = "balances"
+    __table_args__ = (CheckConstraint("quantity >= 0", name="chk_balances_nonnegative"),)
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), primary_key=True)
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=Decimal("0"))
 
 
 class Document(Base):
@@ -42,8 +45,11 @@ class Document(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_type: Mapped[str] = mapped_column(Enum("receipt", "issue", name="document_type"))
     status: Mapped[str] = mapped_column(
-        Enum("draft", "posted", "cancelled", name="document_status"), default="draft"
+        Enum("draft", "posted", "reversed", "cancelled", name="document_status"),
+        default="draft",
+        nullable=False,
     )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     lines: Mapped[list["DocumentLine"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
@@ -51,21 +57,25 @@ class Document(Base):
 
 class DocumentLine(Base):
     __tablename__ = "document_lines"
+    __table_args__ = (CheckConstraint("quantity > 0", name="chk_document_line_quantity"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"))
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"))
     quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     document: Mapped[Document] = relationship(back_populates="lines")
 
 
 class StockMovement(Base):
     __tablename__ = "stock_movements"
+    __table_args__ = (CheckConstraint("quantity_delta <> 0", name="chk_movement_nonzero"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"))
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"))
     quantity_delta: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
 
 
 class ProductCreate(BaseModel):
@@ -94,6 +104,7 @@ class DocumentLineCreate(BaseModel):
     product_id: int
     warehouse_id: int
     quantity: Decimal = Field(gt=0)
+    unit_price: Decimal | None = Field(default=None, ge=0)
 
 
 class DocumentCreate(BaseModel):
@@ -120,7 +131,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         yield
         db_engine.dispose()
 
-    app = FastAPI(title="BURTGEL-2026 API", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="BURTGEL-2026 API", version="1.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -208,6 +219,48 @@ def create_app(database_url: str | None = None) -> FastAPI:
             db.refresh(document)
             return {"id": document.id, "document_type": document.document_type, "status": document.status}
 
+    def apply_document(db, document: Document, direction: int):
+        """Apply original movement (1) or its exact inverse (-1), atomically."""
+        totals: dict[tuple[int, int], Decimal] = {}
+        line_deltas = []
+        for line in document.lines:
+            amount = Decimal(line.quantity)
+            delta = amount if document.document_type == "receipt" else -amount
+            delta *= direction
+            key = (line.warehouse_id, line.product_id)
+            totals[key] = totals.get(key, Decimal("0")) + delta
+            line_deltas.append((line, delta))
+
+        balances = {}
+        for (warehouse_id, product_id), total_delta in totals.items():
+            balance = db.scalar(
+                select(Balance).where(
+                    Balance.warehouse_id == warehouse_id,
+                    Balance.product_id == product_id,
+                ).with_for_update()
+            )
+            current = Decimal(balance.quantity) if balance else Decimal("0")
+            if current + total_delta < 0:
+                raise HTTPException(status_code=409, detail="Үлдэгдэл хүрэлцэхгүй")
+            balances[(warehouse_id, product_id)] = (balance, current + total_delta)
+
+        for (warehouse_id, product_id), (balance, new_quantity) in balances.items():
+            if balance is None:
+                balance = Balance(
+                    warehouse_id=warehouse_id, product_id=product_id, quantity=new_quantity
+                )
+                db.add(balance)
+            else:
+                balance.quantity = new_quantity
+
+        for line, delta in line_deltas:
+            db.add(StockMovement(
+                document_id=document.id,
+                product_id=line.product_id,
+                warehouse_id=line.warehouse_id,
+                quantity_delta=delta,
+            ))
+
     @app.post("/documents/{document_id}/post")
     def post_document(document_id: int):
         with sessions() as db:
@@ -221,57 +274,45 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     raise HTTPException(status_code=409, detail="Зөвхөн draft баримтыг баталгаажуулна")
                 if not document.lines:
                     raise HTTPException(status_code=422, detail="Баримт мөргүй байна")
-
-                totals: dict[tuple[int, int], Decimal] = {}
-                line_deltas = []
-                for line in document.lines:
-                    amount = Decimal(line.quantity)
-                    delta = amount if document.document_type == "receipt" else -amount
-                    key = (line.warehouse_id, line.product_id)
-                    totals[key] = totals.get(key, Decimal("0")) + delta
-                    line_deltas.append((line, delta))
-
-                balances = {}
-                for (warehouse_id, product_id), total_delta in totals.items():
-                    balance = db.scalar(
-                        select(Balance).where(
-                            Balance.warehouse_id == warehouse_id,
-                            Balance.product_id == product_id,
-                        ).with_for_update()
-                    )
-                    current = Decimal(balance.quantity) if balance else Decimal("0")
-                    if current + total_delta < 0:
-                        raise HTTPException(status_code=409, detail="Үлдэгдэл хүрэлцэхгүй")
-                    balances[(warehouse_id, product_id)] = (balance, current + total_delta)
-
-                for (warehouse_id, product_id), (balance, new_quantity) in balances.items():
-                    if balance is None:
-                        balance = Balance(
-                            warehouse_id=warehouse_id,
-                            product_id=product_id,
-                            quantity=new_quantity,
-                        )
-                        db.add(balance)
-                    else:
-                        balance.quantity = new_quantity
-
-                for line, delta in line_deltas:
-                    db.add(StockMovement(
-                        document_id=document.id,
-                        product_id=line.product_id,
-                        warehouse_id=line.warehouse_id,
-                        quantity_delta=delta,
-                    ))
-
+                apply_document(db, document, 1)
                 document.status = "posted"
                 db.commit()
                 return {"id": document.id, "status": document.status}
-            except HTTPException:
-                db.rollback()
-                raise
             except Exception:
                 db.rollback()
                 raise
+
+    @app.post("/documents/{document_id}/reverse")
+    def reverse_document(document_id: int):
+        """Reverse a posted document by recording inverse movements; retain original audit history."""
+        with sessions() as db:
+            try:
+                document = db.scalar(
+                    select(Document).where(Document.id == document_id).with_for_update()
+                )
+                if document is None:
+                    raise HTTPException(status_code=404, detail="Баримт олдсонгүй")
+                if document.status != "posted":
+                    raise HTTPException(status_code=409, detail="Зөвхөн posted баримтыг буцаана")
+                apply_document(db, document, -1)
+                document.status = "reversed"
+                db.commit()
+                return {"id": document.id, "status": document.status}
+            except Exception:
+                db.rollback()
+                raise
+
+    @app.post("/documents/{document_id}/cancel")
+    def cancel_document(document_id: int):
+        with sessions() as db:
+            document = db.get(Document, document_id)
+            if document is None:
+                raise HTTPException(status_code=404, detail="Баримт олдсонгүй")
+            if document.status != "draft":
+                raise HTTPException(status_code=409, detail="Зөвхөн draft баримтыг цуцална")
+            document.status = "cancelled"
+            db.commit()
+            return {"id": document.id, "status": document.status}
 
     @app.get("/balances")
     def list_balances():
