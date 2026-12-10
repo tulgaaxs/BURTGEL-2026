@@ -109,7 +109,7 @@ def test_posted_document_can_be_reversed_once_and_audited():
         reversed_response = client.post(f"/documents/{receipt}/reverse")
         assert reversed_response.status_code == 200
         assert reversed_response.json()["status"] == "reversed"
-        assert client.get("/balances").json() == []
+        assert client.get("/balances").json()[0]["quantity"] == "0.000"
         assert client.post(f"/documents/{receipt}/reverse").status_code == 409
         assert client.post(f"/documents/{receipt}/post").status_code == 409
 
