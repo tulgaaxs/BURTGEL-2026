@@ -5,13 +5,14 @@
 ## Одоогийн кодын өөрчлөлт
 - Үндсэн салбар: main
 - Засварласан хэсэг: SQL/ORM schema alignment, document lifecycle, reversal API, balances UI, API tests.
-- Одоогийн засварын commit SHA: CI ажилласны дараа энэ мөрийг бодит SHA болон workflow URL-аар шинэчилнэ.
+- Одоогийн баталгаажсан commit SHA: `9ccd684313eecc8085fad0b0573f6e42eab00e3c` (main).
 
 ## Автомат тест
-Дараах тестүүдийг repository-д нэмсэн; CI workflow-ийн бодит үр дүн гарсны дараа PASS/FAIL болон commit SHA-г энд тэмдэглэнэ.
-- Python API: product validation, draft/post, duplicate post, multi-warehouse, duplicate document lines, transaction rollback, reversal, cancel.
-- JavaScript: frontend utility болон HTTP tests (өмнөх тестүүд).
-- Workflow: `.github/workflows/tests.yml`
+GitHub Actions run #22 амжилттай дууссан: https://github.com/tulgaaxs/BURTGEL-2026/actions/runs/48501818833
+- Тестэлсэн commit: `9ccd684313eecc8085fad0b0573f6e42eab00e3c`.
+- Python API: **8 passed**, 1 warning.
+- JavaScript: **10 passed, 0 failed**.
+- Workflow: `.github/workflows/tests.yml`.
 
 ## Лабораторийн нотолгоо
 
@@ -22,7 +23,7 @@
 | L11 | backend/app.py, docs/api-contract.md | CRUD болон document/balance endpoint | Swagger-аар бодит DB дээр шалгах |
 | L12 | frontend/inventory.js, frontend/app.js, frontend/app.test.js | Хайлт, эрэмбэ, үлдэгдлийн UI | Browser дээр ажиллуулж шалгах |
 | L13 | frontend/index.html, frontend/styles.css, frontend/app.js | Form, accessible status, хүснэгт, disabled loading controls | Keyboard walkthrough болон screenshot |
-| L14 | frontend/api.js, frontend/api.test.js, tests/test_api.py | HTTP/network/JSON handling; API tests өргөжсөн | CI бодит үр дүн, browser offline/loading screenshot |
+| L14 | frontend/api.js, frontend/api.test.js, tests/test_api.py | HTTP/network/JSON handling; API tests өргөжсөн | CI: Python 8/8, JavaScript 10/10 PASS; browser offline/loading screenshot |
 | L15 | docs/design-review.md | Self-review | Өөр оюутны бодит peer review: нэр, огноо, санал |
 | L16 | docs/L16.md, docs/reviews/G2.md | Хамгаалалтын материал | Хувь хүний хамгаалалт, багшийн оноо/шийдвэр |
 
